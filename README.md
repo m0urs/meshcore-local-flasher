@@ -105,11 +105,12 @@ The drop-down shows a label before each version:
 | File name version | Label |
 |---|---|
 | `v1.18.0.mups1` | `MUPS v1.18.0.mups1` (own release; the tag is `--own-tag`) |
+| `v1.18.0.mups5-rc1` | `MUPS-rc v1.18.0.mups5-rc1` (own pre-release) |
 | `v1.18.0.dev-abc1234` | `MUPS-dev v1.18.0.dev-abc1234` (own test build) |
 | `v1.18.0-81dbae5` | `Original v1.18.0-81dbae5` |
 | anything else | `Custom <version>` |
 
-Order: own releases, own test builds, Custom, Original; the first entry is
+Order: own releases, own pre-releases, own test builds, Custom, Original; the first entry is
 pre-selected.
 
 ### nRF52 helper files

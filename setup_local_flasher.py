@@ -78,10 +78,11 @@
 # folder, so the same name in two folders would be listed twice.
 #
 # The drop-down text gets a label so the kinds can be told apart:
-#   "MUPS v1.18.0.mups1" | "MUPS-dev v1.18.0.dev-abc1234" (test build) |   (TAG = --own-tag)
+#   "MUPS v1.18.0.mups1" | "MUPS-rc v1.18.0.mups5-rc1" (pre-release) |
+#   "MUPS-dev v1.18.0.dev-abc1234" (test build) |   (TAG = --own-tag)
 #   "Custom <version>" (other modified firmware) |
 #   "Original v1.18.0-81dbae5" (official release: version + 7-digit git hash).
-# Order: own builds, own test builds, Custom, Original; the first entry is
+# Order: own builds, own pre-releases, own test builds, Custom, Original; the first entry is
 # pre-selected. Within a kind the highest version number comes first (test
 # builds: newest file).
 #
@@ -515,7 +516,11 @@ def role_of(env):
 
 def adapt_config(root, own_tag):
     """Rewrites config.json in place (idempotent) and returns the parsed result."""
-    new_update = "(?:-[a-f0-9]{7}|\\." + re.escape(own_tag) + "[0-9]+)\\.bin"   # also accepts ...<TAG>1.bin
+    # also accepts ...<TAG>1.bin (own release) and ...<TAG>5-rc1.bin (own pre-release)
+    new_update = "(?:-[a-f0-9]{7}|\\." + re.escape(own_tag) + "[0-9]+(?:-rc[0-9]+)?)\\.bin"
+    # the form written by older versions of this script (no pre-releases); replaced as well,
+    # so an existing setup is updated by --refresh
+    prev_update = "(?:-[a-f0-9]{7}|\\." + re.escape(own_tag) + "[0-9]+)\\.bin"
     path = os.path.join(root, "config.json")
     with open(path, encoding="utf-8") as fh:
         cfg = json.load(fh)
@@ -527,7 +532,7 @@ def adapt_config(root, own_tag):
         for fw in device["firmware"]:
             files = fw[source_key(fw)].get("files", {})
             for kind, rx in files.items():
-                files[kind] = rx.replace(OLD_UPDATE, new_update)
+                files[kind] = rx.replace(OLD_UPDATE, new_update).replace(prev_update, new_update)
         # 3. WiFi twins of Bluetooth companion entries (once per device)
         if not any(fw.get("subTitle") == "WiFi" for fw in device["firmware"]):
             twins = []
@@ -591,29 +596,32 @@ def generate(root, fw_dir, own_tag):
     # The drop-down shows the "version" text only, so it carries a label that tells
     # the kinds of firmware apart. The label depends on the file name's version part:
     #   v1.18.0.mups1         -> "MUPS v1.18.0.mups1"     (own release; "mups" = own tag)
+    #   v1.18.0.mups5-rc1     -> "MUPS-rc v1.18.0.mups5-rc1"     (own pre-release)
     #   v1.18.0.dev-abc1234   -> "MUPS-dev v1.18.0.dev-abc1234"  (own test build)
     #   v1.18.0-81dbae5       -> "Original v1.18.0-81dbae5"  (official release: base
     #                            version + "-" + 7-digit git hash)
     #   anything else         -> "Custom <version>"        (other modified firmware)
     # Order in the drop-down (the first entry is pre-selected): own releases, own
-    # test builds, Custom, Original. Inside a kind, higher version numbers come
-    # first (test builds: newest file first).
+    # pre-releases, own test builds, Custom, Original. Inside a kind, higher version
+    # numbers come first (test builds: newest file first).
     kinds = [  # (regex on version, label, sort rank)
         (re.compile(r"\." + re.escape(own_tag) + r"\d+$"), own_tag.upper(), 0),
-        (re.compile(r"\.dev-[0-9a-f]+$"), own_tag.upper() + "-dev", 1),
-        (re.compile(r"^v?\d+(?:\.\d+)*-[0-9a-f]{7}$"), "Original", 3),
+        (re.compile(r"\." + re.escape(own_tag) + r"\d+-rc\d+$"), own_tag.upper() + "-rc", 1),
+        (re.compile(r"\.dev-[0-9a-f]+$"), own_tag.upper() + "-dev", 2),
+        (re.compile(r"^v?\d+(?:\.\d+)*-[0-9a-f]{7}$"), "Original", 4),
     ]
+    DEV_RANK = 2   # test builds are sorted by file time, not by the numbers in the version
 
     def kind_of(version):
         for rx, label, rank in kinds:
             if rx.search(version):
                 return label, rank
-        return "Custom", 2
+        return "Custom", 3
 
     def sort_key(item):
         (version, _role), g = item
         _label, rank = kind_of(version)
-        numbers = [] if rank == 1 else [-int(n) for n in re.findall(r"\d+", version)]
+        numbers = [] if rank == DEV_RANK else [-int(n) for n in re.findall(r"\d+", version)]
         return (rank, numbers, -g["mtime"])
 
     releases = [
