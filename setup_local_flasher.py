@@ -607,10 +607,7 @@ def generate(root, fw_dir, own_tag):
             if not any(rx.search(name) for rx in patterns[role]):
                 unmatched.append(rel)
                 continue
-            g = groups.setdefault(
-                (m["version"], role),
-                {"files": [], "mtime": 0.0, "dir": os.path.dirname(rel) or "."},
-            )
+            g = groups.setdefault((m["version"], role), {"files": [], "mtime": 0.0})
             # url must start with "/" so the flasher uses it as is
             g["files"].append({"name": name, "url": "/fw/" + urllib.parse.quote(rel)})
             g["mtime"] = max(g["mtime"], os.path.getmtime(path))
@@ -650,7 +647,7 @@ def generate(root, fw_dir, own_tag):
         {
             "type": role,
             "version": f"{kind_of(version)[0]} {version}",
-            "notes": f"Local files from fw/{g['dir']}",
+            "notes": "",          # empty hides the "Changelog:" block; a release spans many model folders
             "files": g["files"],
         }
         for (version, role), g in sorted(groups.items(), key=sort_key)
