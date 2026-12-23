@@ -68,6 +68,7 @@
 # where the build environment contains one of
 #       companion_radio_ble | companion_radio_usb | companion_radio_wifi
 #       repeater (or Repeater) | room_server
+# A repeater may carry a bridge suffix: <model>_repeater_bridge_<kind>.
 # Examples (the part in the middle becomes the VERSION in the drop-down):
 #   Heltec_v3_repeater-v1.18.0.mups1.bin            -> version v1.18.0.mups1 (own build)
 #   Heltec_v3_repeater-v1.18.0.mups1-merged.bin     -> same version (full image)
@@ -97,6 +98,9 @@
 #   * for every Bluetooth companion entry a "WiFi" twin is added (pattern
 #     *_companion_radio_wifi*), because config.json has no WiFi entries.
 #     Twins without files stay hidden.
+#   * the same for every repeater entry: an "ESP-NOW bridge" twin for
+#     *_repeater_bridge_espnow* files. The plain repeater entry no longer accepts
+#     bridge files, so the two cannot be mixed up.
 # Files that do not follow the scheme, or that no device pattern accepts, are
 # listed by the script. They can still be flashed with the flasher's
 # "Custom Firmware" button (file picker) - no naming rules apply there.
@@ -495,10 +499,14 @@ def migrate_old_firmware_dir(root, master):
 # is followed by "-" (environment names themselves may contain "-", e.g.
 # LilyGo_T-Echo_companion_radio_ble).
 NAME_RE = re.compile(
-    r"^(?P<env>.+?(?:companion_radio_(?:ble|usb|wifi)|[Rr]epeater|room_server))"
+    r"^(?P<env>.+?(?:companion_radio_(?:ble|usb|wifi)|[Rr]epeater(?:_bridge_[A-Za-z0-9_]+)?|room_server))"
     r"-(?P<version>.+?)(?:-merged)?\.(?P<ext>bin|zip|uf2)$"
 )
 OLD_UPDATE = "-[a-f0-9]{7}\\.bin"                          # regex text, as in config.json
+# regex prefixes put in front of repeater patterns (valid in Python and JavaScript):
+# "<model>_repeater.*" from config.json would also accept the bridge files
+NOT_BRIDGE = "^(?!.*_repeater_bridge_).*?"
+ESPNOW_BRIDGE = "^(?=.*_repeater_bridge_espnow-).*?"
 
 
 def source_key(firmware):
@@ -509,7 +517,7 @@ def source_key(firmware):
 def role_of(env):
     if "companion_radio" in env:
         return "companion"
-    if env.lower().endswith("repeater"):
+    if "repeater" in env.lower():
         return "repeater"
     return "room-server"
 
@@ -549,6 +557,20 @@ def adapt_config(root, own_tag):
                     }
                     twins.append(twin)
             device["firmware"].extend(twins)
+        # 4. keep bridge files out of the plain repeater entries and offer them in a twin
+        twins = []
+        for fw in device["firmware"]:
+            key = source_key(fw)
+            files = fw[key].get("files", {})
+            if fw[key].get("type") != "repeater" or any("_bridge" in rx for rx in files.values()):
+                continue                                       # other role, or done already
+            if key == "github" and fw.get("role") == "repeater":
+                twin = copy.deepcopy(fw)
+                twin["subTitle"] = (fw.get("subTitle", "") + " ESP-NOW bridge").strip()
+                twin[key]["files"] = {k: f"{ESPNOW_BRIDGE}(?:{rx})" for k, rx in files.items()}
+                twins.append(twin)
+            fw[key]["files"] = {k: f"{NOT_BRIDGE}(?:{rx})" for k, rx in files.items()}
+        device["firmware"].extend(twins)
 
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(cfg, fh, indent="\t", ensure_ascii=False)

@@ -100,6 +100,10 @@ contains `companion_radio_ble|usb|wifi`, `repeater` or `room_server`. Original
 release files already have this form. Files that do not match are listed by the
 script; they can still be flashed with the flasher's "Custom Firmware" button.
 
+ESP-NOW bridge repeaters (`<model>_repeater_bridge_espnow`) get their own
+"Repeater ESP-NOW bridge" entry on the device; they are not mixed with the plain
+repeater.
+
 The drop-down shows a label before each version:
 
 | File name version | Label |

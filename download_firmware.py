@@ -108,7 +108,7 @@ def role_of(stem):
     """Role of a stem, same rule as setup_local_flasher.py."""
     if "companion_radio" in stem:
         return "companion"
-    if stem.lower().endswith("repeater"):
+    if "repeater" in stem.lower():
         return "repeater"
     return "room-server"
 
